@@ -25,13 +25,16 @@ static std::shared_ptr<HNObject> makeItemObject(HNMenuItem *item)
     }
     else if (item->m_isCheckable)
     {
-        obj = HNToggle::Make(item->m_text.toStdString(), item->m_icon,
-                             item->m_shortcut.toStdString(), item->m_checked, item->m_enabled);
+        auto toggle = HNToggle::Make(item->m_text.toStdString(), item->m_icon,
+                                     item->m_shortcut, item->m_checked, item->m_enabled);
+        if (toggle)
+            toggle->setStyle(item->m_exclusive ? HNToggle::Style::Radio : HNToggle::Style::Check);
+        obj = toggle;
     }
     else
     {
         obj = HNAction::Make(item->m_text.toStdString(), item->m_icon,
-                             item->m_shortcut.toStdString(), item->m_enabled);
+                             item->m_shortcut, item->m_enabled);
     }
 
     if (!obj)
@@ -39,13 +42,27 @@ static std::shared_ptr<HNObject> makeItemObject(HNMenuItem *item)
 
     obj->userData = item;
 
+    if (auto *v = dynamic_cast<HNWithVisible*>(obj.get()))
+        v->setVisible(item->m_visible);
+
     if (obj->type() != HNObject::Divider)
     {
-        obj->onClicked.subscribe(obj.get(), [item](HNObject*){ emit item->activated(); });
+        // The bar's activation token lets a window the action shows (e.g. a dialog) be focused
+        obj->onClicked.subscribe(obj.get(), [item](HNObject *o){
+            hnUseActivationToken(o->client()->activationToken());
+            emit item->activated();
+        });
 
-        if (!item->m_icon.empty())
-            if (auto *ic = dynamic_cast<HNWithIcon*>(obj.get()))
+        if (auto *ic = dynamic_cast<HNWithIcon*>(obj.get()))
+        {
+            if (!item->m_iconPixels.empty())
+            {
+                ic->setIconPixels(item->m_iconPixels);
+                ic->setIconFlat(item->m_iconFlat);
+            }
+            else if (!item->m_icon.empty())
                 ic->setIconFlat(false);
+        }
     }
 
     return obj;
@@ -125,20 +142,22 @@ void HNMenuItem::setText(const QString &text)
 void HNMenuItem::setIcon(const QIcon &icon)
 {
     m_icon = hnIconName(icon);
+    m_iconPixels = hnIconPixels(icon, &m_iconFlat); // Only for non-themed icons
+    const bool flat = !m_iconPixels.empty() && m_iconFlat;
+
+    const auto apply = [this, flat](HNWithIcon *ic) {
+        ic->setIcon(m_icon);
+        ic->setIconPixels(m_iconPixels);
+        ic->setIconFlat(flat);
+    };
 
     for (ItemClone *iClone : clones)
     {
         if (iClone->subMenu)
-        {
-            iClone->subMenu->object->setIcon(m_icon);
-            iClone->subMenu->object->setIconFlat(false);
-        }
+            apply(iClone->subMenu->object.get());
 
         if (auto *ic = dynamic_cast<HNWithIcon*>(iClone->object.get()))
-        {
-            ic->setIcon(m_icon);
-            ic->setIconFlat(false);
-        }
+            apply(ic);
     }
 
     m_data->commit();
@@ -167,11 +186,14 @@ void HNMenuItem::setMenu(QPlatformMenu *mm)
 
             iClone->subMenu->object->setTitle(m_text.toStdString());
 
-            if (!m_icon.empty())
+            if (!m_icon.empty() || !m_iconPixels.empty())
             {
                 iClone->subMenu->object->setIcon(m_icon);
-                iClone->subMenu->object->setIconFlat(false);
+                iClone->subMenu->object->setIconPixels(m_iconPixels);
+                iClone->subMenu->object->setIconFlat(!m_iconPixels.empty() && m_iconFlat);
             }
+
+            iClone->subMenu->object->setVisible(m_visible && m->m_visible);
         }
         else if (menu && iClone->subMenu)
         {
@@ -201,7 +223,21 @@ void HNMenuItem::setMenu(QPlatformMenu *mm)
 
 void HNMenuItem::setVisible(bool isVisible)
 {
+    if (m_visible == isVisible)
+        return;
+
     m_visible = isVisible;
+
+    for (ItemClone *iClone : clones)
+    {
+        if (iClone->subMenu)
+            iClone->subMenu->object->setVisible(isVisible && (!menu || menu->m_visible));
+
+        if (auto *v = dynamic_cast<HNWithVisible*>(iClone->object.get()))
+            v->setVisible(isVisible);
+    }
+
+    m_data->commit();
 }
 
 void HNMenuItem::setIsSeparator(bool isSeparator)
@@ -231,13 +267,11 @@ void HNMenuItem::setRole(MenuRole role)
 #if QT_CONFIG(shortcut)
 void HNMenuItem::setShortcut(const QKeySequence &shortcut)
 {
-    m_shortcut = shortcut.toString();
-    m_shortcut = m_shortcut.remove(" ");
-    const std::string s = m_shortcut.toStdString();
+    m_shortcut = hnShortcut(shortcut);
 
     for (ItemClone *iClone : clones)
         if (auto *ws = dynamic_cast<HNWithShortcut*>(iClone->object.get()))
-            ws->setShortcut(s);
+            ws->setShortcut(m_shortcut);
 
     m_data->commit();
 }
@@ -263,6 +297,20 @@ void HNMenuItem::setChecked(bool isChecked)
 
     m_data->commitNow(); // toggle state is latency-sensitive
 
+}
+
+void HNMenuItem::setHasExclusiveGroup(bool hasExclusiveGroup)
+{
+    if (m_exclusive == hasExclusiveGroup)
+        return;
+
+    m_exclusive = hasExclusiveGroup;
+
+    for (ItemClone *iClone : clones)
+        if (auto *t = dynamic_cast<HNToggle*>(iClone->object.get()))
+            t->setStyle(hasExclusiveGroup ? HNToggle::Style::Radio : HNToggle::Style::Check);
+
+    m_data->commit();
 }
 
 void HNMenuItem::setEnabled(bool enabled)

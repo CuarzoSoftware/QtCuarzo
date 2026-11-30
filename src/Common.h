@@ -3,6 +3,7 @@
 
 #include <qpa/qplatformmenu.h>
 #include <QIcon>
+#include <QKeySequence>
 #include <QString>
 #include <memory>
 
@@ -15,6 +16,9 @@
 #include <CZ/Heaven/Client/HNDivider.h>
 #include <CZ/Heaven/Client/HNWithParent.h>
 #include <CZ/Heaven/Client/HNWithChildren.h>
+#include <CZ/Heaven/Client/HNWithVisible.h>
+#include <CZ/Heaven/HNShortcut.h>
+#include <CZ/Heaven/HNIconPixels.h>
 
 using namespace CZ;
 
@@ -34,6 +38,9 @@ using CZ::HNClientAPI::HNWithTitle;
 using CZ::HNClientAPI::HNWithIcon;
 using CZ::HNClientAPI::HNWithShortcut;
 using CZ::HNClientAPI::HNWithEnabled;
+using CZ::HNClientAPI::HNWithVisible;
+using CZ::HNShortcut;
+using CZ::HNIconPixels;
 using HNHeavenMenu = CZ::HNClientAPI::HNMenu;
 
 class HNMenuBar;
@@ -151,6 +158,25 @@ HNObject *hnNextSibling(HNObject *object) noexcept;
 
 /// @brief The freedesktop icon name of @p icon (empty if it is not a themed icon).
 std::string hnIconName(const QIcon &icon) noexcept;
+
+/**
+ * @brief The pixels of @p icon, for icons that aren't themed (empty if themed or null).
+ *
+ * @param flat Set to whether the icon is a mask (QIcon::isMask()): the bar tints it like text.
+ */
+HNIconPixels hnIconPixels(const QIcon &icon, bool *flat = nullptr) noexcept;
+
+/// @brief The first key combination of @p sequence (Heaven menus show a single one).
+HNShortcut hnShortcut(const QKeySequence &sequence) noexcept;
+
+/**
+ * @brief Makes the activation token that came with a bar click available to Qt.
+ *
+ * QtWayland activates windows (QWindow::requestActivate(), e.g. a dialog the click opens) with the
+ * token in `XDG_ACTIVATION_TOKEN`, if any. Without it the compositor would refuse to focus them, as
+ * the click went to the bar. Removed after a few seconds if Qt didn't use it.
+ */
+void hnUseActivationToken(const std::string &token) noexcept;
 
 /// @brief Whether @p object (or one of its ancestors) is represented by @p menu (cycle guard).
 bool loopedMenu(HNMenu *menu, HNObject *object);

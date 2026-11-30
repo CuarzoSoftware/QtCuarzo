@@ -24,6 +24,7 @@ public:
     void setRole(MenuRole role) override;
     void setCheckable(bool checkable) override;
     void setChecked(bool isChecked) override;
+    void setHasExclusiveGroup(bool hasExclusiveGroup) override;
 #if QT_CONFIG(shortcut)
     void setShortcut(const QKeySequence &shortcut) override;
 #endif
@@ -42,13 +43,16 @@ public:
 
     HNMenu *menu = nullptr;
 
-    std::string m_icon; // freedesktop icon name
+    std::string m_icon;          // freedesktop icon name
+    HNIconPixels m_iconPixels;   // non-themed icons
+    bool m_iconFlat = false;     // m_iconPixels is a mask (tinted by the bar)
 
     QString m_text;
-    QString m_shortcut;
+    HNShortcut m_shortcut;
     bool m_visible = true;
     bool m_isSeparator = false;
     bool m_isCheckable = false;
+    bool m_exclusive = false;    // in an exclusive QActionGroup: a radio toggle
     bool m_checked = false;
     bool m_enabled = true;
 

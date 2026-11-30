@@ -1,5 +1,6 @@
 #include "PlatformTheme.h"
 #include "HNMenuBar.h"
+#include "PortalFileDialog.h"
 
 #include <QFont>
 #include <QVariant>
@@ -34,6 +35,19 @@ const QFont *PlatformTheme::font(Font type) const
 QPlatformMenuBar *PlatformTheme::createPlatformMenuBar() const
 {
     return new HNMenuBar(&m_data);
+}
+
+bool PlatformTheme::usePlatformNativeDialog(DialogType type) const
+{
+    return type == FileDialog && PortalFileDialog::Available();
+}
+
+QPlatformDialogHelper *PlatformTheme::createPlatformDialogHelper(DialogType type) const
+{
+    if (type == FileDialog && PortalFileDialog::Available())
+        return new PortalFileDialog();
+
+    return QPlatformTheme::createPlatformDialogHelper(type);
 }
 
 std::shared_ptr<HNClient> PlatformTheme::heaven() const

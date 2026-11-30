@@ -151,11 +151,15 @@ void HNMenu::setText(const QString &text)
 void HNMenu::setIcon(const QIcon &icon)
 {
     m_icon = hnIconName(icon);
+    bool flat = false;
+    m_iconPixels = hnIconPixels(icon, &flat); // Only for non-themed icons
+    m_iconFlat = !m_iconPixels.empty() && flat;
 
     for (MenuClone *clone : clones)
     {
         clone->object->setIcon(m_icon);
-        clone->object->setIconFlat(false);
+        clone->object->setIconPixels(m_iconPixels);
+        clone->object->setIconFlat(m_iconFlat);
     }
 
     m_data->commit();
@@ -180,7 +184,15 @@ void HNMenu::setEnabled(bool enabled)
 
 void HNMenu::setVisible(bool visible)
 {
+    if (m_visible == visible)
+        return;
+
     m_visible = visible;
+
+    for (MenuClone *clone : clones)
+        clone->object->setVisible(visible && (!action || action->m_visible));
+
+    m_data->commit();
 }
 
 QPlatformMenuItem *HNMenu::menuItemAt(int position) const
@@ -226,6 +238,20 @@ MenuClone *HNMenu::createClone(HNObject *parent)
     clone->object = HNHeavenMenu::Make();
     clone->object->userData = this;
 
+    // The bar tells when it shows/closes the menu: QMenu's aboutToShow()/aboutToHide(), so apps can
+    // fill it right before it's shown (the bar waits for the changes made from aboutToShow()).
+    clone->object->onAboutToShow.subscribe(clone->object.get(), [this](HNHeavenMenu*){ emit aboutToShow(); });
+    clone->object->onClosed.subscribe(clone->object.get(), [this](HNHeavenMenu*){ emit aboutToHide(); });
+
+    clone->object->setVisible(m_visible && (!action || action->m_visible));
+
+    if (!m_iconPixels.empty() || !m_icon.empty())
+    {
+        clone->object->setIcon(m_icon);
+        clone->object->setIconPixels(m_iconPixels);
+        clone->object->setIconFlat(m_iconFlat);
+    }
+
     if (action)
     {
         clone->object->setTitle(action->m_text.toStdString());
@@ -256,11 +282,14 @@ MenuClone *HNMenu::createClone(HNObject *parent)
                 else
                     mClone->object->setTitle(child->m_text.toStdString());
 
-                if (!child->m_icon.empty())
+                if (!child->m_icon.empty() || !child->m_iconPixels.empty())
                 {
                     mClone->object->setIcon(child->m_icon);
-                    mClone->object->setIconFlat(false);
+                    mClone->object->setIconPixels(child->m_iconPixels);
+                    mClone->object->setIconFlat(!child->m_iconPixels.empty() && child->m_iconFlat);
                 }
+
+                mClone->object->setVisible(child->m_visible && child->menu->m_visible);
             }
 
             ItemClone *iClone = child->createClone();

@@ -8,6 +8,8 @@
 #include <QSocketNotifier>
 #include <QByteArray>
 #include <QTimer>
+#include <QImage>
+#include <QPixmap>
 
 #include <qpa/qplatformnativeinterface.h>
 
@@ -56,6 +58,64 @@ HNObject *hnNextSibling(HNObject *object) noexcept
 std::string hnIconName(const QIcon &icon) noexcept
 {
     return icon.name().toStdString();
+}
+
+HNIconPixels hnIconPixels(const QIcon &icon, bool *flat) noexcept
+{
+    if (flat)
+        *flat = false;
+
+    // Themed icons travel by name
+    if (icon.isNull() || !icon.name().isEmpty())
+        return {};
+
+    // A 16 pt menu icon on a 2x screen
+    QImage image { icon.pixmap(QSize(32, 32), 1.0).toImage() };
+
+    if (image.isNull())
+        return {};
+
+    if (UInt32(image.width()) > HNIconPixels::MaxSize || UInt32(image.height()) > HNIconPixels::MaxSize)
+        image = image.scaled(int(HNIconPixels::MaxSize), int(HNIconPixels::MaxSize), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+
+    image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+
+    HNIconPixels pixels;
+    pixels.width = UInt32(image.width());
+    pixels.height = UInt32(image.height());
+    pixels.data.resize(size_t(pixels.width) * pixels.height * 4);
+
+    for (int y = 0; y < image.height(); y++)
+        std::memcpy(pixels.data.data() + size_t(y) * pixels.width * 4, image.constScanLine(y), size_t(pixels.width) * 4);
+
+    if (flat)
+        *flat = icon.isMask();
+
+    return pixels;
+}
+
+HNShortcut hnShortcut(const QKeySequence &sequence) noexcept
+{
+    if (sequence.isEmpty())
+        return {};
+
+    // Qt's portable names ("Ctrl+Shift+N", "Del", "PgUp"...) are understood by HNShortcut
+    return HNShortcut::FromString(QKeySequence(sequence[0]).toString(QKeySequence::PortableText).toStdString());
+}
+
+void hnUseActivationToken(const std::string &token) noexcept
+{
+    if (token.empty())
+        return;
+
+    const QByteArray value { QByteArray::fromStdString(token) };
+    qputenv("XDG_ACTIVATION_TOKEN", value);
+
+    // Tokens expire: don't leave it around for some unrelated activation later
+    QTimer::singleShot(5000, qApp, [value]{
+        if (qgetenv("XDG_ACTIVATION_TOKEN") == value)
+            qunsetenv("XDG_ACTIVATION_TOKEN");
+    });
 }
 
 bool loopedMenu(HNMenu *menu, HNObject *object)
@@ -259,15 +319,19 @@ QPlatformTheme *PlatformThemePlugin::create(const QString &key, const QStringLis
 
     // Default application-menu actions coming from the bar. About/Settings are routed to the app's
     // own role-tagged actions (if any); Quit falls back to a plain application quit.
-    m_heaven->onAbout.subscribe(&m_heavenListener, []{
+    // The bar's activation token lets the window they show (e.g. the About dialog) be focused.
+    m_heaven->onAbout.subscribe(&m_heavenListener, [heaven = m_heaven.get()]{
+        hnUseActivationToken(heaven->activationToken());
         if (auto *item = HNMenuItem::itemForRole(QPlatformMenuItem::AboutRole))
             emit item->activated();
     });
-    m_heaven->onSettings.subscribe(&m_heavenListener, []{
+    m_heaven->onSettings.subscribe(&m_heavenListener, [heaven = m_heaven.get()]{
+        hnUseActivationToken(heaven->activationToken());
         if (auto *item = HNMenuItem::itemForRole(QPlatformMenuItem::PreferencesRole))
             emit item->activated();
     });
-    m_heaven->onQuit.subscribe(&m_heavenListener, []{
+    m_heaven->onQuit.subscribe(&m_heavenListener, [heaven = m_heaven.get()]{
+        hnUseActivationToken(heaven->activationToken());
         if (auto *item = HNMenuItem::itemForRole(QPlatformMenuItem::QuitRole))
             emit item->activated();
         else

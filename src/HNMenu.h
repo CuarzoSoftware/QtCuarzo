@@ -43,6 +43,8 @@ public:
 
     QString m_text;
     std::string m_icon;
+    HNIconPixels m_iconPixels;   // non-themed icons
+    bool m_iconFlat = false;     // m_iconPixels is a mask (tinted by the bar)
     bool m_visible = true;
     bool m_enabled = true;
 

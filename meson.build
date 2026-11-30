@@ -15,7 +15,7 @@ qt6 = import('qt6')
 
 # private_headers pulls in the QPA (qpa/qplatform*.h) headers this plugin is built on.
 qt6_dep = dependency('qt6',
-    modules : ['Core', 'Gui'],
+    modules : ['Core', 'Gui', 'DBus'],
     private_headers : true)
 
 wayland_client_dep = dependency('wayland-client')
@@ -45,6 +45,7 @@ moc_headers = [
     'src/HNMenuBar.h',
     'src/HNMenu.h',
     'src/HNMenuItem.h',
+    'src/PortalFileDialog.h',
 ]
 
 # moc needs the source dir on its include path to resolve the Q_PLUGIN_METADATA FILE json.
@@ -59,6 +60,7 @@ sources = [
     'src/HNMenuBar.cpp',
     'src/HNMenu.cpp',
     'src/HNMenuItem.cpp',
+    'src/PortalFileDialog.cpp',
     moc_files,
     ph_client_header,
     ph_private_code,

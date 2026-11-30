@@ -18,6 +18,10 @@ public:
     const QFont *font(Font type) const override;
     QPlatformMenuBar *createPlatformMenuBar() const override;
 
+    // File dialogs: the file chooser portal (Desk's, see PortalFileDialog)
+    bool usePlatformNativeDialog(DialogType type) const override;
+    QPlatformDialogHelper *createPlatformDialogHelper(DialogType type) const override;
+
     std::shared_ptr<HNClient> heaven() const;
 
 private:
