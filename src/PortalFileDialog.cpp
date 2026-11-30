@@ -16,7 +16,13 @@
 #include <QWindow>
 #include <optional>
 #include <QtGui/private/qguiapplication_p.h>
+#if __has_include(<QtGui/private/qdesktopunixservices_p.h>)
 #include <QtGui/private/qdesktopunixservices_p.h>
+#else
+// Qt < 6.9 (e.g. Debian 13, Fedora 42 as released): same class, older name
+#include <QtGui/private/qgenericunixservices_p.h>
+using QDesktopUnixServices = QGenericUnixServices;
+#endif
 #include <qpa/qplatformintegration.h>
 
 static const QString PortalService { QStringLiteral("org.freedesktop.portal.Desktop") };

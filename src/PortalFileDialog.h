@@ -15,7 +15,7 @@ QT_BEGIN_NAMESPACE
  *
  * Qt only uses the portal with its own xdgdesktopportal platform theme; apps with the cuarzo theme
  * get it through this helper instead. The dialog is kept over the app's window (its xdg-foreign
- * handle, see QDesktopUnixServices::portalWindowIdentifier()).
+ * handle, see QDesktopUnixServices::portalWindowIdentifier(), QGenericUnixServices before Qt 6.9).
  *
  * If the portal isn't there, show() fails and QFileDialog shows its own (widget) dialog.
  */
